@@ -1,0 +1,55 @@
+services:
+  ziwei:
+    image: ziwei-doushu:local
+    build:
+      context: .
+      args:
+        # NEXT_PUBLIC_* 是构建期变量，必须传给 build
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:8001}
+    ports:
+      # 默认 8001：与路由器「zhiwei」端口映射（外部 8001 → 192.168.1.88:8001）对应。
+      # 容器内部始终监听 3000；需要换端口时 HOST_PORT=3001 docker compose up -d。
+      - "${HOST_PORT:-8001}:3000"
+    # DeepSeek Key、MySQL 口令等私有配置从 .env.local 注入（该文件被 .gitignore 排除，
+    # 也被 .dockerignore 排除，只以运行时环境变量进入容器，不会写进镜像层）
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      # 站点按东八区自然日统计每日配额/限流（lib/server/stats.ts 的 dayKey 用本地日期），
+      # 容器默认 UTC 会让北京时间 0:00–08:00 的用量算到前一天，导致配额重置错乱。
+      TZ: Asia/Shanghai
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:8001}
+      ZSTD_PATH: /usr/bin/zstd
+      ZIWEI_DATASET_DIR: /app/dataset-v4
+      ZIWEI_DATA_DIR: /app/data
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      API_SIGN_SECRET: ${API_SIGN_SECRET:-}
+      # MySQL 在宿主机以 127.0.0.1:3306 提供，容器内的 127.0.0.1 指向自己，
+      # 必须走 Docker Desktop 内置的 host.docker.internal 才能连到宿主机。
+      # Linux Docker Engine 可加 extra_hosts: ["host.docker.internal:host-gateway"]。
+      MYSQL_HOST: ${MYSQL_HOST_IN_DOCKER:-host.docker.internal}
+    # 注意：local-mysql 是宿主机上独立运行的容器（bind 挂载 C:\Users\Eric-T5E\mysql-data），
+    # 不在本 compose 管理范围内，需先启动它；应用首次连接会自动建库建表。
+    volumes:
+      # 账户与命盘历史持久化；删容器不丢数据
+      - ziwei-data:/app/data
+      # 如需让镜像外的数据集生效（新增年份无需重建镜像），取消下一行注释：
+      # - ./dataset-v4:/app/dataset-v4:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    restart: unless-stopped
+    # 纵深防御：禁止提权、限制进程数与资源，避免异常流量 / 死循环把宿主机拖垮
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    mem_limit: 2g
+    cpus: 2.0
+
+volumes:
+  ziwei-data:

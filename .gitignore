@@ -1,0 +1,19 @@
+node_modules/
+.next/
+.vercel/
+.env*
+!.env.example
+dist/
+*.tsbuildinfo
+.DS_Store
+node_modules
+
+# 本地完整版运行时数据（账户/命盘历史/会话密钥）
+data/
+# 本地 zstd 二进制（Docker 内用系统包）
+bin/*.exe
+# 下载的解读数据集（约 83MB 压缩包 + 解压文件，运行时资源不入库；Docker 构建仍会复制）
+dataset-v4/
+
+# WorkBuddy 本地工作数据
+.workbuddy/
